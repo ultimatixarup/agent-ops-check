@@ -1,0 +1,12 @@
+name: fallback-model-eval
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+jobs:
+  fallback-eval:
+    runs-on: ubuntu-latest
+    steps:
+      - run: python -m pytest tests/test_fallback_model.py
+        env:
+          FALLBACK_MODEL: claude-haiku-4-5-20251001

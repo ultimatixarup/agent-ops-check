@@ -2,6 +2,9 @@
 
 Rule updates ship only through this Git repo. Refresh with `git pull` or re-run `npx github:ultimatixarup/agent-ops-check`.
 
+## 2026.12.02
+- New: `governance.llm_fallback` (medium). Flags an agent that depends on one model or provider family and has no fallback from a different family, and an agent that configures a cross-family fallback which no eval, test, or CI step references. The check is static. It reads code and config and does not call a model. Comments are ignored, and a model id counts only when it is assigned as the model in use. Source: Hacker News item 50716345, "Anthropic suspended us in the busiest week of the year". One model was unreachable through two routers and six providers at the same moment. The thread's lesson was that teams either have no fallback, or have one they never evaluate, because a prompt tuned for one model often gets quietly worse on another.
+
 ## 2026.10.13 (second update, same day: false-positive fixes)
 False-positive fixes from the vendor-samples campaign (`campaigns/2026-10-vendor-samples/`). Each has a regression test in `test/fp-regressions.test.js` built on short attributed excerpts of the scanned samples (`test/fixtures/fp/`).
 - New: Jupyter notebooks (`.ipynb`) are scanned: code and markdown cells only (outputs ignored), findings say "notebook cell N, line M". Raw notebook limit 8 MB, extracted text limit 2 MB.

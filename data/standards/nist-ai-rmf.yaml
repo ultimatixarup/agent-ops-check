@@ -23,8 +23,9 @@ items:
     coverage: partial
     checks:
       - governance.no_tracing
+      - governance.llm_fallback
       - observability.
-    how: Generates eval sets (functional + security) from the source; does not run them
+    how: Generates eval sets from the source; flags a fallback model with no eval in the repo
   - id: MANAGE
     title: 'Manage: prioritize and respond to risks'
     coverage: partial

@@ -33,8 +33,9 @@ items:
     checks:
       - governance.no_tracing
       - governance.unpinned_model
+      - governance.llm_fallback
       - observability.
-    how: Tracing, pinning; generated eval sets
+    how: Tracing, pinning, fallback-model evals
   - id: A.7
     title: Data for AI systems
     coverage: partial

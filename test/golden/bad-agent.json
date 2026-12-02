@@ -1,5 +1,5 @@
 {
-  "score": 27,
+  "score": 24,
   "filesScanned": 11,
   "groups": {
     "crossover": {
@@ -29,9 +29,10 @@
       }
     },
     "governance": {
-      "score": 41,
-      "findings": 17,
+      "score": 33,
+      "findings": 19,
       "rules": {
+        "governance.llm_fallback": 2,
         "governance.no_budget": 2,
         "governance.no_max_tokens": 2,
         "governance.no_owner": 1,

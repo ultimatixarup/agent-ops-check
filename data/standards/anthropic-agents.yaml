@@ -41,8 +41,9 @@ items:
   - id: AN-EVALS
     title: Build evaluations with test cases
     coverage: covered
-    checks: []
-    how: Generates functional + security eval sets (not run)
+    checks:
+      - governance.llm_fallback
+    how: Generates eval sets; flags a fallback model with no eval, test, or CI step
   - id: AN-LIMITS
     title: Limit cost and steps
     coverage: covered

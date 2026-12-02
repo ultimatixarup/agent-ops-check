@@ -59,7 +59,8 @@ items:
       - governance.no_retry_cap
       - governance.no_timeout
       - health.single_llm_spof
-    how: Step, loop and retry caps, timeouts, single-provider fallback
+      - governance.llm_fallback
+    how: Step, loop and retry caps, timeouts, single-provider fallback and fallback evals
   - id: ASI09
     title: Human-Agent Trust Exploitation
     coverage: partial
