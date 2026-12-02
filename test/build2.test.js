@@ -124,9 +124,11 @@ test("evals: functional + security cases generated from tools, prompts, actions,
 });
 
 test("rules version: shown with a local-only age hint", () => {
-  const i = rulesInfo(Date.parse("2026-12-31T00:00:00Z"));
+  const v = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "rules", "VERSION.json"), "utf8"));
+  const i = rulesInfo(Date.parse(v.date + "T00:00:00Z") + 45 * 86400000);
+  assert.strictEqual(i.version, v.version);
   assert.match(i.version, /^\d{4}\.\d{2}\.\d{2}$/);
-  assert.match(i.hint, /days old\. Run git pull/);
+  assert.match(i.hint, /45 days old\. Run git pull/);
   assert.match(fs.readFileSync(path.join(__dirname, "..", "docs", "UPDATES.md"), "utf8"), /Watch → Custom → Releases/);
 });
 

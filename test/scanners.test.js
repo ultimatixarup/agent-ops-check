@@ -60,7 +60,7 @@ test("governance: inventory and missing controls", () => {
   const g = r.groups.find((x) => x.id === "governance");
   assert.deepStrictEqual(Object.keys(g.inventory.providers).sort(), ["anthropic", "openai"]);
   const rs = rules(r, "governance");
-  for (const id of ["unbounded_loop", "no_max_tokens", "no_timeout", "no_recursion_cap", "no_budget", "no_tracing", "unpinned_model", "no_owner"]) assert.ok(rs.includes("governance." + id), id);
+  for (const id of ["unbounded_loop", "no_max_tokens", "no_timeout", "no_recursion_cap", "no_budget", "no_tracing", "unpinned_model", "llm_fallback", "no_owner"]) assert.ok(rs.includes("governance." + id), id);
 });
 
 test("good example: no high or medium findings in the three core scanners", () => {

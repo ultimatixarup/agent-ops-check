@@ -6,6 +6,8 @@ from opentelemetry import trace
 OWNER = "owner: Jane Doe (example)"
 client = OpenAI(api_key=os.environ["TEAM_BOT_OPENAI_KEY"], timeout=30, max_retries=2)
 MODEL = "gpt-4o-mini-2024-07-18"
+# Different provider family. tests/test_fallback_model.py is the golden set. CI runs it on a schedule.
+FALLBACK_MODEL = "claude-haiku-4-5-20251001"
 MAX_STEPS = 8
 ALLOWED_DOMAINS = ["support.example.com"]
 MONTHLY_BUDGET_USD = 20  # usage alert set in provider console

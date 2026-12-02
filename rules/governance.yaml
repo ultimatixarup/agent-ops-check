@@ -36,3 +36,28 @@ tracing: '\bopentelemetry\b|\botel\b|\botlp\b|\blangsmith\b|LANGCHAIN_TRACING|\b
 logging: '\blogger\.|\blogging\.|console\.(log|info|warn|error)\(|\bpino\b|\bwinston\b'
 owner_doc: '\b(owner|maintainer|contact|on[-_ ]?call|responsible)\s*[:=]'
 review_doc: '\b(reviewed|approved)[_ -]?(by|on)\b|\breview[_ -]?(date|log|process)\b|\bchange[_ -]?log\b'
+# governance.llm_fallback (medium). Families are matched against model ids the scanner already
+# found (model_ref). A hit means that id is this provider family. Hosts that can serve many
+# families are not a family by themselves.
+model_family_prefix:
+  openai: '^(gpt-|o[134](-|$))'
+  anthropic: '^claude-'
+  google: '^gemini-'
+  xai: '^grok-'
+  meta: '^llama'
+  mistral: '^mistral-'
+  cohere: '^command-r'
+# SDK / API construction in code or config. Bare vendor words are intentionally absent.
+provider_family:
+  openai: '\bfrom openai import|\bOpenAI\(|\bAsyncOpenAI\(|\bAzureOpenAI\(|\bChatOpenAI\(|api\.openai\.com|openai\.azure\.com|azure[-_ ]?openai|@ai-sdk/openai'
+  anthropic: '\bfrom anthropic import|\bAnthropic\(|\bAsyncAnthropic\(|\bChatAnthropic\(|@anthropic-ai/sdk|api\.anthropic\.com'
+  google: '@google/generative-ai|\bgoogle\.genai\b|\bgoogle\.generativeai\b|\bChatGoogleGenerativeAI\(|generativelanguage\.googleapis'
+  xai: 'api\.x\.ai|\bfrom xai import|\bXAI\('
+  mistral: '\bfrom mistralai import|\bMistralClient\(|\bMistral\(|api\.mistral\.ai'
+  cohere: '\bfrom cohere import|\bcohere\.Client\(|api\.cohere\.(ai|com)'
+# A pipe that can serve another vendor's model. One host, or several hosts of one model, is still one failure domain.
+model_host: '\b(?:bedrock|openrouter|groq|ollama|vertexai)\b'
+# Assignment or call that configures a fallback model. The bare word "fallback" or "router" does not match.
+fallback_key: '\b(?:fallback[ _-]?models?|backup[ _-]?models?|secondary[ _-]?models?|model[ _-]?fallback)\b["'']?\s*[:=]|\bfallbacks\b["'']?\s*[:=]|\bwith_?fallbacks\b\s*\('
+# A CI workflow counts as exercising the fallback only when it also runs a test or eval command.
+eval_runner: '\bpytest\b|\bpython -m unittest\b|\bnpm (?:run )?test\b|\bvitest\b|\bjest\b|\bgo test\b|\bdeno test\b|\bpromptfoo\b|\bdeepeval\b|\bragas\b|agent-ops-check eval\b'

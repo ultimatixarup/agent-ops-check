@@ -21,7 +21,8 @@ items:
     coverage: partial
     checks:
       - health.single_llm_spof
-    how: Single-LLM fallback
+      - governance.llm_fallback
+    how: Single-provider fallback, and whether that fallback is evaluated
   - id: CCC
     title: Change Control & Configuration
     coverage: partial

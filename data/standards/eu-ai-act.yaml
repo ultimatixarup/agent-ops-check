@@ -52,7 +52,8 @@ items:
       - injection.
       - crossover.secret
       - health.grounding_rule
-    how: Injection, secrets, grounding
+      - governance.llm_fallback
+    how: Injection, secrets, grounding, cross-family model fallback
   - id: Art.50
     title: 'Transparency: tell people they are talking to AI'
     coverage: covered
