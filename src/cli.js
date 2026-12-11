@@ -75,10 +75,38 @@ function parse(argv) {
 
 function readStdin() { try { return fs.readFileSync(0, "utf8"); } catch (_) { return ""; } }
 
-function steFiles(p, out) {
+// Directory walks only. A path the user named with --ste is read whatever its extension is.
+const STE_DIR_EXT = /\.(md|txt|prompt|rst|adoc|html?)$/i;
+
+function steReadError(p, why) { return "Cannot read " + p + " as text: " + why; }
+
+function readExplicitSte(p) {
+  let buf;
+  try { buf = fs.readFileSync(p); }
+  catch (e) { return { error: steReadError(p, e.code === "EACCES" || e.code === "EPERM" ? "unreadable" : e.message) }; }
+  if (buf.includes(0)) return { error: steReadError(p, "binary file") };
+  try { new TextDecoder("utf-8", { fatal: true }).decode(buf); }
+  catch (_) { return { error: steReadError(p, "binary file") }; }
+  return { text: buf.toString("utf8") };
+}
+
+// explicit is true only for the path named with --ste. Children of a directory are walked
+// with explicit false, so the extension list and the node_modules/.git skip apply there only.
+function steFiles(p, out, explicit) {
   const st = fs.statSync(p);
-  if (st.isDirectory()) { for (const e of fs.readdirSync(p).sort()) if (!["node_modules", ".git"].includes(e)) steFiles(path.join(p, e), out); }
-  else if (/\.(md|txt|prompt|rst|adoc|html?)$/i.test(p) || !path.extname(p)) out.push({ name: path.relative(process.cwd(), p) || p, text: fs.readFileSync(p, "utf8") });
+  if (st.isDirectory()) {
+    for (const e of fs.readdirSync(p).sort()) if (!["node_modules", ".git"].includes(e)) steFiles(path.join(p, e), out, false);
+    return;
+  }
+  const name = path.relative(process.cwd(), p) || p;
+  if (!explicit) {
+    if (path.extname(p) && !STE_DIR_EXT.test(p)) return;
+    out.push({ name, text: fs.readFileSync(p, "utf8") });
+    return;
+  }
+  const read = readExplicitSte(p);
+  if (read.error) return read.error;
+  out.push({ name, text: read.text });
 }
 
 function configAudit(argv) {
@@ -155,7 +183,11 @@ async function main(argv) {
   }
   for (const p of o.stePaths) {
     if (p === "-") o.steInputs.push({ name: "(stdin)", text: readStdin() });
-    else { if (!fs.existsSync(p)) { console.error("Not found: " + p); return 2; } steFiles(p, o.steInputs); }
+    else {
+      if (!fs.existsSync(p)) { console.error("Not found: " + p); return 2; }
+      const err = steFiles(p, o.steInputs, true);
+      if (err) { console.error(err); return 2; }
+    }
   }
   for (const d of o.docs) if (!fs.existsSync(d)) { console.error("Not found: " + d); return 2; }
   const steAsked = o.steInputs.length || o.steCompare || o.docs.length;
