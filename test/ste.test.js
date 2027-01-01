@@ -5,7 +5,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const vm = require("vm");
-const { execFileSync } = require("child_process");
+const { execFileSync, spawnSync } = require("child_process");
 const yaml = require("js-yaml");
 const core = require("../src/ste/core");
 const ui = require("../src/ste/ui");
@@ -124,4 +124,150 @@ test("ste-ui: offline page with paste box, file picker, CSP, and the same rules 
 test("README documents STE inputs and the not-certified notice", () => {
   const md = fs.readFileSync(path.join(__dirname, "..", "README.md"), "utf8");
   for (const s of ["--ste-text", "--ste -", "--ste-dict", "--ste-compare", "ste-ui", "not a certified"]) assert.ok(md.toLowerCase().includes(s.toLowerCase()), s);
+});
+
+const PROSE = "The pump is running; perhaps utilize the valve.\n";
+
+function runSte(args, input) {
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), "ste-explicit-"));
+  const r = spawnSync(process.execPath, ["--require", path.join(__dirname, "no-network.js"), BIN, ...args, "--out", out, "--format", "json"], { input, encoding: "utf8" });
+  return Object.assign(r, { out });
+}
+
+function steGroup(out) {
+  const j = JSON.parse(fs.readFileSync(path.join(out, "report.json"), "utf8"));
+  return j.groups.find((g) => g.id === "ste");
+}
+
+function assertNoUsage(r) {
+  assert.ok(!String(r.stdout || "").includes("Scans agent code"), "usage was printed:\n" + r.stdout);
+}
+
+function walkFixture() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "ste-walk-"));
+  const dir = path.join(root, "folder");
+  const put = (rel, text) => {
+    const p = path.join(dir, rel);
+    fs.mkdirSync(path.dirname(p), { recursive: true });
+    fs.writeFileSync(p, text);
+  };
+  const allowed = ["keep.txt", "also.md", "page.html", "page.htm", "note.prompt", "note.rst", "note.adoc", "NOEXT", "sub/deep.txt"];
+  for (const rel of allowed) put(rel, PROSE);
+  for (const rel of ["skip.py", "skip.log", "skip.yaml", "skip.csv"]) put(rel, "Utilize the SKIPPYMARKER.\n");
+  put("node_modules/hidden.txt", "Utilize the NODEMODMARKER.\n");
+  put("node_modules/pkg/hidden.md", "Utilize the NODEMODMARKER.\n");
+  put(".git/hidden.txt", "Utilize the GITDIRMARKER.\n");
+  put(".git/objects/pack.md", "Utilize the GITDIRMARKER.\n");
+  const explicit = path.join(root, "notes.py");
+  fs.writeFileSync(explicit, PROSE);
+  return { dir, explicit };
+}
+
+function bases(files) { return files.map((f) => path.basename(f)).sort(); }
+
+const WALK_NAMES = ["NOEXT", "also.md", "deep.txt", "keep.txt", "note.adoc", "note.prompt", "note.rst", "page.htm", "page.html"];
+
+function assertWalkSkipped(out, files) {
+  const raw = fs.readFileSync(path.join(out, "report.json"), "utf8");
+  assert.ok(!raw.includes("SKIPPYMARKER"), "a non-default extension was read while walking");
+  assert.ok(!raw.includes("NODEMODMARKER"), "node_modules was read");
+  assert.ok(!raw.includes("GITDIRMARKER"), ".git was read");
+  assert.ok(!files.some((f) => f.includes("node_modules") || f.split(/[/\\]/).includes(".git") || /skip\.(py|log|yaml|csv)$/.test(f)), files.join("\n"));
+}
+
+test("explicit --ste file is read even when its extension is not on the directory-walk list", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ste-alone-"));
+  for (const ext of [".py", ".log", ".yaml", ".csv"]) {
+    const file = path.join(dir, "notes" + ext);
+    fs.writeFileSync(file, PROSE);
+    const r = runSte(["--ste", file]);
+    assert.strictEqual(r.status, 0, ext + "\n" + r.stderr + r.stdout);
+    assert.match(r.stdout, /1 STE input/);
+    assertNoUsage(r);
+    const docs = steGroup(r.out).docs;
+    assert.strictEqual(docs.length, 1);
+    assert.ok(docs[0].file.endsWith("notes" + ext), docs[0].file);
+    assert.ok(docs[0].findings > 0, ext);
+  }
+});
+
+test("explicit --ste file is included when a directory is also passed", () => {
+  const fx = walkFixture();
+  const r = runSte(["--ste", fx.explicit, "--ste", fx.dir]);
+  assert.strictEqual(r.status, 0, r.stderr + r.stdout);
+  assert.match(r.stdout, /10 STE input/);
+  assertNoUsage(r);
+  const files = steGroup(r.out).docs.map((d) => d.file);
+  assert.deepStrictEqual(bases(files), WALK_NAMES.concat("notes.py").sort());
+  assertWalkSkipped(r.out, files);
+  // A scan folder on the command line must not drop the named file from the STE tab.
+  const scan = runSte([fx.dir, "--ste", fx.explicit]);
+  assert.strictEqual(scan.status, 0, scan.stderr + scan.stdout);
+  assert.match(scan.stdout, /1 STE input/);
+  const scanned = steGroup(scan.out).docs.map((d) => d.file);
+  assert.ok(scanned.some((f) => f.endsWith("notes.py")), scanned.join("\n"));
+  assert.ok(!scanned.some((f) => /skip\.(py|log|yaml|csv)$/.test(f)), scanned.join("\n"));
+});
+
+test("binary or unreadable named --ste file prints a message and exits 2", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ste-bad-"));
+  const binary = path.join(dir, "notes.py");
+  fs.writeFileSync(binary, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0x00]));
+  const badUtf8 = path.join(dir, "notes.log");
+  fs.writeFileSync(badUtf8, Buffer.from([0xff, 0xfe, 0xfd]));
+  for (const file of [binary, badUtf8]) {
+    const r = runSte(["--ste", file]);
+    assert.strictEqual(r.status, 2, file + "\n" + r.stderr);
+    assert.ok(String(r.stderr).includes("Cannot read " + file + " as text: binary file"), r.stderr);
+    assertNoUsage(r);
+    assert.ok(!fs.existsSync(path.join(r.out, "report.json")));
+  }
+  for (const args of [["--ste", binary, "--ste", EX], ["--ste", EX, "--ste", binary]]) {
+    const r = runSte(args);
+    assert.strictEqual(r.status, 2, args.join(" ") + "\n" + r.stderr + r.stdout);
+    assert.ok(String(r.stderr).includes("Cannot read " + binary + " as text: binary file"), r.stderr);
+    assertNoUsage(r);
+    assert.ok(!fs.existsSync(path.join(r.out, "report.json")));
+  }
+  const missing = path.join(dir, "missing.csv");
+  const gone = runSte(["--ste", missing]);
+  assert.strictEqual(gone.status, 2);
+  assert.ok(String(gone.stderr).includes("Not found: " + missing), gone.stderr);
+  assertNoUsage(gone);
+
+  // chmod 000 does not remove the owner's read access on Windows.
+  if (process.platform === "win32") return;
+  const locked = path.join(dir, "locked.yaml");
+  fs.writeFileSync(locked, PROSE);
+  fs.chmodSync(locked, 0o000);
+  try {
+    const r = runSte(["--ste", locked]);
+    assert.strictEqual(r.status, 2, r.stderr + r.stdout);
+    assert.ok(String(r.stderr).includes("Cannot read " + locked + " as text: unreadable"), r.stderr);
+    assertNoUsage(r);
+    assert.ok(!fs.existsSync(path.join(r.out, "report.json")));
+  } finally {
+    fs.chmodSync(locked, 0o644);
+  }
+});
+
+test("--ste - still reads stdin", () => {
+  const r = runSte(["--ste", "-"], "The valve was opened by the operator.\n");
+  assert.strictEqual(r.status, 0, r.stderr + r.stdout);
+  assertNoUsage(r);
+  const g = steGroup(r.out);
+  assert.strictEqual(g.docs[0].file, "(stdin)");
+  assert.ok(g.findings.some((f) => f.rule === "ste.passive_voice"));
+});
+
+test("directory walk still filters extensions and skips node_modules and .git", () => {
+  const fx = walkFixture();
+  const r = runSte(["--ste", fx.dir]);
+  assert.strictEqual(r.status, 0, r.stderr + r.stdout);
+  assert.match(r.stdout, /9 STE input/);
+  assertNoUsage(r);
+  const files = steGroup(r.out).docs.map((d) => d.file);
+  assert.deepStrictEqual(bases(files), WALK_NAMES);
+  assertWalkSkipped(r.out, files);
+  assert.ok(!files.some((f) => f.endsWith("notes.py")));
 });
