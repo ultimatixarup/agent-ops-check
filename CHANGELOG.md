@@ -2,6 +2,15 @@
 
 Product releases of agent-ops-check. Rule-pattern changes are recorded separately in [rules/CHANGELOG.md](rules/CHANGELOG.md).
 
+## 0.4.0 — unreleased
+
+Opt-in formal check of a declared tool-permission policy. The static scan is unchanged.
+
+- New command `agent-ops-check verify-policy`. It reads a YAML policy (roles, tools, boolean conditions, ordered allow/deny rules, properties) and asks local Z3 whether each property can be violated. A failure prints a counterexample: role, tool, condition values, and the first matching rule.
+- Optional Python package `agent-ops-policy` with extra dependency `z3-solver`. The Node install does not pull it in. If it is missing, the command prints install steps and exits.
+- Sample policies in `examples/policies/`: one that verifies, and three that fail with a counterexample (unapproved send, read-only role reaching a write tool, allow rule shadowing a deny rule).
+- The command makes no network calls. Node tests cover the help and missing-solver paths with `test/no-network.js`. A CI job installs Z3 and re-runs the prover under the same preload.
+
 ## 0.3.0 — 2026-11-06
 
 Read-only audit of local coding-tool configs, and a checklist of vendor training opt-outs. A normal project scan is unchanged. `config-audit` reads files and does not modify them. It makes no network calls.

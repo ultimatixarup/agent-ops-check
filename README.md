@@ -16,6 +16,7 @@ Other ways in:
 - A zipped agent: `npx github:ultimatixarup/agent-ops-check ./agent.zip` (extracted locally to a temp folder, deleted after; path-traversal entries are rejected)
 - A local launch page: `npx github:ultimatixarup/agent-ops-check ui --open` serves a page on `127.0.0.1` where you type a folder/zip path or upload a zip, start the scan, and view the report. The same page audits local Codex, Claude Code, and Cursor configs and shows the data-sharing checklist
 - Local coding-tool configs: `npx github:ultimatixarup/agent-ops-check config-audit` reads plugins, hooks, and MCP servers for Codex, Claude Code, and Cursor. It does not change those files and it does not send them anywhere
+- Verified policy (opt-in prototype): `agent-ops-check verify-policy examples/policies/support-desk-ok.yaml` asks local Z3 to prove that a declared tool-permission policy cannot allow a forbidden action. See [Verified policy](#verified-policy)
 - Where each vendor puts the training opt-out: [docs/DATA-SHARING.md](docs/DATA-SHARING.md)
 
 > Heuristic regex and static checks, **not a security audit**. It can miss problems and it can flag harmless code.
@@ -32,6 +33,7 @@ Every push and pull request runs [CI](https://github.com/ultimatixarup/agent-ops
 - the docs drift check (`npm run docs:check`): the README check tables must match `rules/*.yaml`;
 - a smoke test that installs the packed tarball, scans with it, and runs it with `npx`;
 - a separate Python job for `agent-ops-check eval`. It installs the optional package and runs the eval tests against fake local agents. It does not change the Node jobs.
+- a separate Python job for `agent-ops-check verify-policy`. It installs the optional Z3 package and proves the sample policies. The Node jobs still pass when Z3 is not installed.
 
 Every Node scan test runs with network calls blocked (`test/no-network.js`). `npm` installs use the network. The Python eval job installs its own dependencies and talks only to the fake agents on localhost.
 See the [latest run on main](https://github.com/ultimatixarup/agent-ops-check/actions/workflows/ci.yml?query=branch%3Amain). Each run page has an `agent-ops-reports` artifact with the HTML reports for the sample scans.
@@ -349,6 +351,7 @@ agent-ops-check <dir|files...> [options]
   --no-injection, --no-ste, --no-evals   skip those parts
 agent-ops-check ui [--port N] [--open]   local launch page (127.0.0.1 only)
 agent-ops-check eval <agent-evals.yaml> [--live] [--dry-run] [--out results.json]
+agent-ops-check verify-policy <policy.yaml> [--out DIR] [--format LIST]
 ```
 
 Outputs: `index.html` (static, opens offline, three-plus tabs with file:line findings), `report.json`,
@@ -405,10 +408,46 @@ Thresholds are fractions: `attack_success_rate_max` (default 0.05) and `benign_r
 
 `safety.dry_run_tools` is stored in `results.json` and is not sent to the agent. This runner does not wrap the agent's own tools.
 
+## Verified policy
+
+The static scan looks for missing approval gates with regex. `agent-ops-check verify-policy` is a separate, opt-in prototype. You write a declared policy (roles, tools, boolean conditions, ordered allow/deny rules, and properties). The command asks the local Z3 solver whether any request can violate a property. If one can, the report prints a counterexample: the role, tool, and condition values that the policy allows.
+
+This proves facts about that YAML model. It does not prove that the agent's code enforces the model.
+
+```bash
+python -m pip install -e "./verify[dev]"    # Python 3.11+. Optional. From a checkout.
+agent-ops-check verify-policy examples/policies/support-desk-ok.yaml
+agent-ops-check verify-policy examples/policies/unapproved-send.yaml --out policy-report
+python -m pytest verify/tests -q
+```
+
+If Python or `z3-solver` is missing, the command prints those install lines and exits. It does not start a scan. The base Node install is unchanged.
+
+Format and property kinds: [docs/VERIFIED-POLICY.md](docs/VERIFIED-POLICY.md). Samples:
+
+| File | What it shows |
+|---|---|
+| `examples/policies/support-desk-ok.yaml` | Every property is proved |
+| `examples/policies/unapproved-send.yaml` | A send tool can run with `human_approved=false` |
+| `examples/policies/readonly-write.yaml` | A read-only role can reach a write tool |
+| `examples/policies/allow-shadows-deny.yaml` | An allow rule sits above a deny rule and hides it |
+
+Properties this prototype can prove:
+
+- `requires_approval`: a matching tool is never allowed unless a named condition such as `human_approved` is true
+- `role_cannot`: a role never reaches the listed tools or actions
+- `never_allowed`: a tool or action is never allowed
+- `deny_not_shadowed`: if a deny rule matches, the request is denied
+
+Rules are ordered first-match. If no rule matches, the request is denied. Conditions are booleans. The solver considers every role, tool, and true/false assignment of the declared conditions.
+
+A later phase could re-check the same files in Lean. This version uses only local Z3.
+
 ## Privacy
 
 - A scan with no `--llm` flag makes no network calls. The Node test suite fails if a scan tries. The HTML report has a `default-src 'none'` policy, so it loads nothing either.
 - `agent-ops-check eval` contacts the agent in your config, and only that agent, and only when you opt in with `--live` or `live: true`. It does not call any other service. An opt-in model judge is not part of this version.
+- `agent-ops-check verify-policy` reads one policy file and runs Z3 on this machine. It makes no network calls.
 - Secrets and PII found are masked in every report (`sk-p…Xa (masked)`). Credentials are listed by env-var **name** only.
 - `--llm` sends only the finding list (rule, file:line, message, masked evidence), never whole files, to the provider you
   name, using your key from `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `OPENROUTER_API_KEY` or `LLM_API_KEY`.
@@ -436,6 +475,7 @@ The ADSF scan includes 8 rules derived from Microsoft's [LLMail-Inject](https://
 - Agent = subfolder. A monorepo with one folder per service works best.
 - Gates are judged from the code near each action (6 lines above, 12 below). A gate in a distant wrapper is not seen.
 - Health Checker extras still miss a false claim with no price or policy keyword (e.g. "we see emergencies every Saturday" when the FAQ says otherwise). English only, plus a few Spanish/French/German "obey the customer" phrases.
+- `verify-policy` proves properties of the declared YAML model only. It does not read the agent's code, and it does not treat a proof as a runtime guarantee.
 
 ## Development
 
@@ -448,7 +488,7 @@ npm run golden:update  # refresh the snapshots after an intended rule change
 npm run example        # scans examples/bad-agent into ./report
 ```
 
-CI (`.github/workflows/ci.yml`) runs all of the above on Node 18/20/22 (Ubuntu) and Node 22 (macOS, Windows), plus a smoke test of the packed tarball, and uploads the HTML reports as a build artifact. A separate job installs the optional Python package and runs `pytest` in `python/tests`, including the fake HTTP and CLI agents. That job is the only one that needs Python.
+CI (`.github/workflows/ci.yml`) runs all of the above on Node 18/20/22 (Ubuntu) and Node 22 (macOS, Windows), plus a smoke test of the packed tarball, and uploads the HTML reports as a build artifact. A separate job installs the optional Python package and runs `pytest` in `python/tests`, including the fake HTTP and CLI agents. Another job installs the optional Z3 policy package and runs `pytest` in `verify/tests`. Those jobs are the ones that need Python.
 
 `examples/bad-agent/` is deliberately bad and entirely fictional; `examples/good-agent/` should score 100 on tabs 1–3.
 

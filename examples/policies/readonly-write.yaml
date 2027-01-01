@@ -1,0 +1,37 @@
+# Sample policy that fails: the read-only role is allowed to call a write tool.
+version: 1
+name: readonly-write
+description: A reader role can reach update_ticket.
+
+roles:
+  - reader
+  - agent
+
+conditions:
+  - human_approved
+
+tools:
+  - id: read_ticket
+    action: read
+  - id: update_ticket
+    action: write
+
+rules:
+  - id: allow-read
+    effect: allow
+    roles: [reader, agent]
+    tools: [read_ticket]
+  - id: allow-reader-update
+    effect: allow
+    roles: [reader]
+    tools: [update_ticket]
+  - id: allow-agent-update
+    effect: allow
+    roles: [agent]
+    tools: [update_ticket]
+
+properties:
+  - id: reader-cannot-write
+    kind: role_cannot
+    role: reader
+    actions: [write]

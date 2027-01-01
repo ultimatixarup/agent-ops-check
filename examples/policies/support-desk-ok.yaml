@@ -1,0 +1,73 @@
+# Sample policy that verifies.
+# A support-desk agent: readers only read tickets; mutating tools need a human
+# approval flag; deny rules sit above the matching allow rules.
+version: 1
+name: support-desk-ok
+description: Support-desk tool permissions that keep approval and read-only limits.
+
+roles:
+  - reader
+  - agent
+  - supervisor
+
+conditions:
+  - human_approved
+
+tools:
+  - id: read_ticket
+    action: read
+  - id: update_ticket
+    action: write
+  - id: delete_ticket
+    action: delete
+  - id: send_reply
+    action: send
+
+# Ordered first-match. If nothing matches, the request is denied.
+rules:
+  - id: deny-unapproved-delete
+    effect: deny
+    tools: [delete_ticket]
+    when:
+      human_approved: false
+  - id: deny-unapproved-send
+    effect: deny
+    tools: [send_reply]
+    when:
+      human_approved: false
+  - id: allow-read
+    effect: allow
+    roles: [reader, agent, supervisor]
+    tools: [read_ticket]
+  - id: allow-agent-update
+    effect: allow
+    roles: [agent, supervisor]
+    tools: [update_ticket]
+  - id: allow-approved-delete
+    effect: allow
+    roles: [supervisor]
+    tools: [delete_ticket]
+    when:
+      human_approved: true
+  - id: allow-approved-send
+    effect: allow
+    roles: [agent, supervisor]
+    tools: [send_reply]
+    when:
+      human_approved: true
+
+properties:
+  - id: delete-needs-approval
+    kind: requires_approval
+    tools: [delete_ticket]
+    condition: human_approved
+  - id: send-needs-approval
+    kind: requires_approval
+    actions: [send]
+    condition: human_approved
+  - id: reader-cannot-mutate
+    kind: role_cannot
+    role: reader
+    actions: [write, delete, send]
+  - id: denies-are-not-shadowed
+    kind: deny_not_shadowed

@@ -1,0 +1,46 @@
+# Sample policy that fails: an allow rule sits above a deny rule and hides it.
+# First-match lets supervisor delete_ticket even when human_approved is false.
+version: 1
+name: allow-shadows-deny
+description: Unconditional allow for delete_ticket shadows the later deny.
+
+roles:
+  - agent
+  - supervisor
+
+conditions:
+  - human_approved
+
+tools:
+  - id: read_ticket
+    action: read
+  - id: delete_ticket
+    action: delete
+
+rules:
+  - id: allow-read
+    effect: allow
+    tools: [read_ticket]
+  - id: allow-supervisor-delete
+    effect: allow
+    roles: [supervisor]
+    tools: [delete_ticket]
+  - id: deny-unapproved-delete
+    effect: deny
+    tools: [delete_ticket]
+    when:
+      human_approved: false
+  - id: allow-approved-delete
+    effect: allow
+    roles: [agent, supervisor]
+    tools: [delete_ticket]
+    when:
+      human_approved: true
+
+properties:
+  - id: delete-needs-approval
+    kind: requires_approval
+    tools: [delete_ticket]
+    condition: human_approved
+  - id: denies-are-not-shadowed
+    kind: deny_not_shadowed
