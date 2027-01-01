@@ -1,5 +1,9 @@
 # Third-party notices
 
+## Z3 and z3-solver
+
+The optional package in `verify/` depends on `z3-solver`, the Python bindings for the [Z3 theorem prover](https://github.com/Z3Prover/z3), MIT License. The code is not vendored. Node does not import it. The static scan does not need it. `verify-policy` runs Z3 on this machine and makes no network calls.
+
 ## pydantic-evals (Pydantic)
 
 The optional package in `python/` depends on `pydantic-evals` (pinned to 2.59.0), part of [pydantic-ai](https://github.com/pydantic/pydantic-ai), MIT License. The code is not vendored. Node does not import it. The static scan does not need it.

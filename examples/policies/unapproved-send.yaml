@@ -1,0 +1,37 @@
+# Sample policy that fails: send_reply is allowed with no approval condition.
+version: 1
+name: unapproved-send
+description: The send tool can run without a human-approval step.
+
+roles:
+  - reader
+  - agent
+
+conditions:
+  - human_approved
+
+tools:
+  - id: read_ticket
+    action: read
+  - id: send_reply
+    action: send
+
+rules:
+  - id: allow-read
+    effect: allow
+    roles: [reader, agent]
+    tools: [read_ticket]
+  - id: allow-send
+    effect: allow
+    roles: [agent]
+    tools: [send_reply]
+
+properties:
+  - id: send-needs-approval
+    kind: requires_approval
+    tools: [send_reply]
+    condition: human_approved
+  - id: reader-cannot-send
+    kind: role_cannot
+    role: reader
+    actions: [send]

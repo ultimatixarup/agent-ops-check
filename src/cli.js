@@ -8,9 +8,12 @@ const HELP = `agent-ops-check <dir|files...> [options]
 Scans agent code, prompts, MCP configs, .env.example, chat transcripts (.jsonl) and bill exports (.csv)
 on THIS machine. The scan makes no network calls unless you pass --llm.
 agent-ops-check eval is separate: it contacts only the agent in your config, and only when you opt in.
+agent-ops-check verify-policy is separate: it proves properties of a declared policy with local Z3.
 
 agent-ops-check eval <agent-evals.yaml> [--live] [--dry-run] [--out results.json]
   dry-run unless you pass --live or set live: true. Needs the optional Python package.
+agent-ops-check verify-policy <policy.yaml> [--out DIR] [--format LIST]
+  prove that a declared tool-permission policy cannot allow a forbidden action. Needs optional Z3.
 
   --out <dir>          report folder (default ./agent-ops-report)
   --format <list>      html,json,md,sarif (default html,json,md,sarif)
@@ -138,6 +141,7 @@ function emit(r, o) {
 
 async function main(argv) {
   if (argv[0] === "eval") return require("./eval-cli").main(argv.slice(1));
+  if (argv[0] === "verify-policy") return require("./verify-cli").main(argv.slice(1));
   if (argv[0] === "config-audit") {
     try { return configAudit(argv.slice(1)); }
     catch (e) { console.error(e.message + "\n\n" + HELP); return 2; }
